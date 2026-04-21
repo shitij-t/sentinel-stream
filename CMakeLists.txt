@@ -32,7 +32,5 @@ target_include_directories(sentinel_stream PRIVATE
     external/       # ← add this for json.hpp
 )
 
-target_link_libraries(sentinel_stream PRIVATE
-    spdlog::spdlog
-    pthread
-)
+find_package(Threads REQUIRED)
+target_link_libraries(sentinel_stream PRIVATE spdlog::spdlog Threads::Threads)
