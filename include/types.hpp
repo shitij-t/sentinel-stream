@@ -14,7 +14,7 @@ enum class Method { Get, Post, Put, Patch, Delete };
 
 struct LogRecord {
   LogLevel level;
-  std::optional<Method> method;
+  Method method;
   int status_code;
   double response_ms;
   std::string ip;
