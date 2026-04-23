@@ -12,31 +12,8 @@ class Ingestor {
   Config &cfg_;
   BoundedQueue<RawChunk> &queue_;
   std::jthread thread_;
-
-  void run() {
-    std::ifstream file(cfg_.input_file);
-    if (!file.is_open()) {
-      spdlog::error("Unable to Open File");
-      return;
-    }
-    spdlog::info("Reading File....:");
-    RawChunk chunk_read;
-    std::string line;
-    std::size_t lines_read{0};
-    while (std::getline(file, line)) {
-      chunk_read.emplace_back(line);
-      lines_read++;
-      if (lines_read == cfg_.chunk_size) {
-        queue_.push(std::move(chunk_read));
-        lines_read = 0;
-      }
-    }
-    if (!chunk_read.empty()) {
-      queue_.push(std::move(chunk_read));
-    }
-    spdlog::info("File Read Complete.");
-    queue_.close();
-  }
+  void read_and_push(auto &file);
+  void run();
 
 public:
   Ingestor(Config &cfg, BoundedQueue<RawChunk> &q) : cfg_(cfg), queue_(q) {};
@@ -44,3 +21,33 @@ public:
     thread_ = std::jthread([this] { run(); });
   }
 };
+
+inline void Ingestor::read_and_push(auto &file) {
+  RawChunk chunk_read;
+  std::string line;
+  std::size_t lines_read{0};
+  while (std::getline(file, line)) {
+    chunk_read.emplace_back(line);
+    lines_read++;
+    if (lines_read == cfg_.chunk_size) {
+      queue_.push(std::move(chunk_read));
+      lines_read = 0;
+    }
+  }
+  if (!chunk_read.empty()) {
+    queue_.push(std::move(chunk_read));
+  }
+}
+
+inline void Ingestor::run() {
+  std::ifstream file(cfg_.input_file);
+  if (!file.is_open()) {
+    spdlog::error("Unable to Open File");
+    return;
+  }
+  spdlog::info("Reading File....:");
+  read_and_push(file);
+  spdlog::info("File Read Complete.");
+  file.close();
+  queue_.close();
+}
