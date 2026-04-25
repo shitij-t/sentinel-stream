@@ -52,11 +52,16 @@ inline std::optional<LogRecord> parse_line(const std::string &line) {
       return std::nullopt;
     }
     record.timestamp = matches[1].str();
-    record.status_code = std::stoi(matches[6].str());
-    record.response_ms = std::stod(matches[7].str());
     record.level = parse_level(matches[2].str());
     record.ip = matches[3].str();
     record.endpoint = matches[5].str();
+    try {
+      record.status_code = std::stoi(matches[6].str());
+      record.response_ms = std::stod(matches[7].str());
+    } catch (const std::exception &e) {
+      return std::nullopt;
+    }
+
   } else {
     return std::nullopt;
   }

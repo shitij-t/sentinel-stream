@@ -47,6 +47,7 @@ inline void Ingestor::run() {
   std::ifstream file(cfg_.input_file);
   if (!file.is_open()) {
     spdlog::error("Unable to Open File");
+    queue_.close();
     return;
   }
   spdlog::info("Reading File....:");
