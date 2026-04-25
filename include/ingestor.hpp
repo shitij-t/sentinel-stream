@@ -20,6 +20,10 @@ public:
   void start() {
     thread_ = std::jthread([this] { run(); });
   }
+  void wait() {
+    if (thread_.joinable())
+      thread_.join();
+  }
 };
 
 inline void Ingestor::read_and_push(auto &file) {

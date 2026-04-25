@@ -31,6 +31,12 @@ public:
     }
   }
   long long junk_count() const { return junk_count_.load(); }
+  void wait() {
+    for (auto &t : threads_) {
+      if (t.joinable())
+        t.join();
+    }
+  }
 };
 
 inline std::optional<LogRecord> parse_line(const std::string &line) {

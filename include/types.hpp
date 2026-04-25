@@ -61,3 +61,15 @@ inline LogLevel parse_level(std::string_view s) {
     return LogLevel::Debug;
   return LogLevel::Unknown;
 }
+
+inline std::string level_to_string(LogLevel s) {
+  if (s == LogLevel::Info)
+    return "Info";
+  if (s == LogLevel::Warn)
+    return "Warn";
+  if (s == LogLevel::Error)
+    return "Error";
+  if (s == LogLevel::Debug)
+    return "Debug";
+  return "Unknown";
+}
