@@ -34,6 +34,8 @@ struct Config {
       std::max(1u, std::thread::hardware_concurrency() - 1);
   std::size_t queue_cap =
       2 * std::max(1u, std::thread::hardware_concurrency() - 1);
+  std::string custom_pattern =
+      R"(^(\S+)\s+(\w+)\s+(\S+)\s+(\w+)\s+(\S+)\s+(\d+)\s+([\d.]+)ms$)";
 };
 
 inline std::optional<Method> parse_method(std::string_view s) {

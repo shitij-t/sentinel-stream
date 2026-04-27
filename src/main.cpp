@@ -22,6 +22,8 @@ int main(int argc, char *argv[]) {
       cfg.chunk_size = std::stoull(argv[++i]);
     } else if (arg == "--cleaners" && i + 1 < argc) {
       cfg.num_cleaners = std::stoull(argv[++i]);
+    } else if (arg == "--pattern" && i + 1 < argc) {
+      cfg.custom_pattern = argv[++i];
     } else {
       spdlog::warn("Unknown or incomplete argument: {}", arg);
     }

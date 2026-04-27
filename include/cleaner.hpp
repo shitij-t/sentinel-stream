@@ -18,12 +18,15 @@ class Cleaner {
   std::vector<std::jthread> threads_;
   std::atomic<long long> junk_count_{0};
   std::atomic<int> countdown_;
+  std::regex pattern_;
+
   void run();
+  std::optional<LogRecord> parse_line(const std::string &line) const;
 
 public:
   Cleaner(Config &cfg, BoundedQueue<RawChunk> &q, BoundedQueue<CleanChunk> &cq)
       : cfg_(cfg), raw_queue_(q), clean_queue_(cq),
-        countdown_(cfg_.num_cleaners) {};
+        countdown_(cfg_.num_cleaners), pattern_(cfg_.custom_pattern) {};
   void start() {
     spdlog::info("Starting Cleaners...");
     for (std::size_t i = 0; i < cfg_.num_cleaners; i++) {
@@ -39,12 +42,12 @@ public:
   }
 };
 
-inline std::optional<LogRecord> parse_line(const std::string &line) {
-  static std::regex pattern(
-      R"(^(\S+)\s+(\w+)\s+(\S+)\s+(\w+)\s+(\S+)\s+(\d+)\s+([\d.]+)ms$)");
+inline std::optional<LogRecord>
+Cleaner::parse_line(const std::string &line) const {
+
   std::smatch matches;
   LogRecord record;
-  if (std::regex_match(line, matches, pattern)) {
+  if (std::regex_match(line, matches, pattern_)) {
     auto method = parse_method(matches[4].str());
     if (method) {
       record.method = *method;
