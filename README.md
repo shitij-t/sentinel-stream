@@ -62,11 +62,22 @@ make -j
 # Create a sample log file (if you haven't already)
 # ...
 
-# Run the pipeline
-./sentinel_stream
-```
+### Command Line Arguments
 
-*(Note: The executable expects a `sample_logs.log` file in the directory it is run from. You can modify the `Config` struct in `include/types.hpp` to change the default file paths).*
+Sentinel-Stream supports command-line arguments to customize its execution parameters. All arguments are optional and will fall back to their default values if omitted.
+
+| Flag | Default Value | Description |
+|------|---------------|-------------|
+| `--input` | `sample_logs.log` | Path to the input log file to process |
+| `--json` | `report.json` | Path where the output JSON report will be saved |
+| `--csv` | `metrics.csv` | Path where the output CSV metrics will be saved |
+| `--chunk` | `1000` | Number of lines grouped into a single chunk by the Ingestor |
+| `--cleaners` | *CPU Cores - 1* | Number of concurrent worker threads spawned for regex parsing |
+
+**Example Usage:**
+```bash
+./sentinel_stream --input ../big_logs.log --json custom_report.json --cleaners 8 --chunk 5000
+```
 
 ## Outputs
 
