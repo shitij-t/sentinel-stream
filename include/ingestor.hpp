@@ -28,6 +28,7 @@ public:
 
 inline void Ingestor::read_and_push(auto &file) {
   RawChunk chunk_read;
+  chunk_read.reserve(cfg_.chunk_size);
   std::string line;
   std::size_t lines_read{0};
   while (std::getline(file, line)) {
@@ -35,6 +36,8 @@ inline void Ingestor::read_and_push(auto &file) {
     lines_read++;
     if (lines_read == cfg_.chunk_size) {
       queue_.push(std::move(chunk_read));
+      chunk_read = RawChunk{};
+      chunk_read.reserve(cfg_.chunk_size);
       lines_read = 0;
     }
   }
