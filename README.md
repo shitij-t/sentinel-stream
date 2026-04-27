@@ -1,86 +1,173 @@
 # Sentinel-Stream
 
-Sentinel-Stream is a high-performance, multi-stage, multi-threaded log processing pipeline built from scratch in C++20. It demonstrates advanced concurrency patterns, efficient memory management, and modern C++ system programming techniques.
+Sentinel-Stream is a multi-threaded C++20 log processing pipeline for large structured log files. It reads logs in bounded chunks, parses them concurrently, aggregates metrics, and writes JSON and CSV reports.
+
+The repo also includes a Python helper, `auto_sentinel.py`, which can ask the OpenAI API for a matching `std::regex` pattern, validate that pattern through the C++ binary, and then run the full pipeline.
 
 ## Architecture
 
-The project is structured as a 4-stage pipeline connected by thread-safe bounded queues:
+The pipeline has 4 stages:
 
-1. **Ingestor (I/O Bound - 1 Thread)**
-   Reads raw log files in chunks and pushes them to a thread-safe `BoundedQueue<RawChunk>`.
-2. **Cleaners (CPU Bound - N Threads)**
-   A pool of worker threads that pop raw chunks, parse and validate lines using regular expressions, and push valid `LogRecord` objects to a `BoundedQueue<CleanChunk>`. Malformed lines are gracefully dropped and tallied.
-3. **Aggregator (State Management - 1 Thread)**
-   Pops clean chunks and continuously aggregates statistics (counts by endpoint, status codes, log levels, and total response times) into a highly concurrent `ShardedMap`.
-4. **Reporter (Main Thread)**
-   Runs after the pipeline drains. Extracts the final statistics and generates formatted JSON and CSV reports.
-
-## Key Technical Implementations
-
-- **C++20 `std::jthread`**: Utilizes modern C++ auto-joining threads for safe concurrent execution and simplified lifecycle management.
-- **Thread-Safe Bounded Queues**: Custom-built `BoundedQueue` using `std::mutex` and `std::condition_variable` to safely pass data between pipeline stages and prevent memory explosion on large files.
-- **Sharded Map (Lock Striping)**: A custom `ShardedMap` implementation that splits a single `std::unordered_map` into 16 independent shards, each with its own mutex. This dramatically reduces thread contention when the Aggregator updates statistics.
-- **Atomic Operations**: Utilizes `std::atomic` with `std::memory_order_relaxed` for high-throughput, lock-free statistical counting (e.g., junk lines).
-- **CMake `FetchContent`**: Seamlessly integrates third-party dependencies (`nlohmann/json` and `spdlog`) without external package managers.
+1. `Ingestor`
+   Reads the input file in chunks and pushes `RawChunk` batches into a bounded queue.
+2. `Cleaner`
+   Uses a pool of worker threads to parse log lines into `LogRecord` values and count junk lines.
+3. `Aggregator`
+   Consumes cleaned records and aggregates endpoint, status-code, log-level, and response-time metrics.
+4. `Reporter`
+   Writes the final JSON and CSV outputs after the pipeline drains.
 
 ## Log Format
 
-The pipeline expects log lines in the following format:
-```text
-[TIMESTAMP] [LEVEL] [IP] [METHOD] [ENDPOINT] [STATUS] [RESPONSE_MS]
-```
+The default parser expects log lines like:
 
-*Example:*
 ```text
 2024-06-15T12:34:56.789Z  INFO  192.168.1.42  GET  /api/users  200  145.3ms
 ```
 
+Default capture groups:
+
+1. Timestamp
+2. Log level
+3. IP address
+4. HTTP method
+5. Endpoint
+6. Status code
+7. Response time in milliseconds
+
+Default regex:
+
+```text
+^(\S+)\s+(\w+)\s+(\S+)\s+(\w+)\s+(\S+)\s+(\d+)\s+([\d.]+)ms$
+```
+
 ## Dependencies
 
-All dependencies are automatically managed and downloaded by CMake at configure time:
-- [nlohmann/json](https://github.com/nlohmann/json) - JSON generation
-- [spdlog](https://github.com/gabime/spdlog) - Fast, thread-safe console logging
+Build dependencies are fetched automatically by CMake:
 
-## Building & Running
+- [nlohmann/json](https://github.com/nlohmann/json)
+- [spdlog](https://github.com/gabime/spdlog)
 
-### Requirements
-- CMake 3.14 or higher
-- A C++20 compatible compiler (GCC 10+, Clang 10+, Apple Clang 13+)
+The helper script uses Python 3 and the standard library only.
 
-### Build Steps
+## Build
+
+Requirements:
+
+- CMake 3.14+
+- A C++20 compiler
+- Python 3 if you want to use `auto_sentinel.py`
+
+Build commands:
 
 ```bash
-# Clone the repository
-git clone https://github.com/shitij-t/sentinel_stream.git
-cd sentinel_stream
-
-# Generate build files and compile
-mkdir build && cd build
-cmake ..
-make -j
-
-# Create a sample log file (if you haven't already)
-# ...
-
-### Command Line Arguments
-
-Sentinel-Stream supports command-line arguments to customize its execution parameters. All arguments are optional and will fall back to their default values if omitted.
-
-| Flag | Default Value | Description |
-|------|---------------|-------------|
-| `--input` | `sample_logs.log` | Path to the input log file to process |
-| `--json` | `report.json` | Path where the output JSON report will be saved |
-| `--csv` | `metrics.csv` | Path where the output CSV metrics will be saved |
-| `--chunk` | `1000` | Number of lines grouped into a single chunk by the Ingestor |
-| `--cleaners` | *CPU Cores - 1* | Number of concurrent worker threads spawned for regex parsing |
-
-**Example Usage:**
-```bash
-./sentinel_stream --input ../big_logs.log --json custom_report.json --cleaners 8 --chunk 5000
+cmake -S . -B build
+cmake --build build
 ```
+
+## Running The C++ Binary
+
+Basic usage:
+
+```bash
+./build/sentinel_stream --input big_logs.log --json big_report.json --csv big_metrics.csv --chunk 5000 --cleaners 8
+```
+
+Supported flags:
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--input` | `sample_logs.log` | Input log file |
+| `--json` | `report.json` | Output JSON report path |
+| `--csv` | `metrics.csv` | Output CSV report path |
+| `--chunk` | `1000` | Number of lines per ingested chunk |
+| `--cleaners` | `hardware_concurrency - 1` | Number of cleaner threads |
+| `--pattern` | built-in default regex | Custom regex used by the cleaners |
+| `--validate-pattern` | off | Validate the supplied regex against the first sample lines and exit |
+
+Notes:
+
+- `--chunk` must be greater than `0`.
+- `--cleaners` must be greater than `0`.
+- `--validate-pattern` compiles the regex with C++ `std::regex` and checks it against the first few lines of the input file.
+
+Example validation-only run:
+
+```bash
+./build/sentinel_stream --input big_logs.log --pattern '^(\S+)\s+(\w+)\s+(\S+)\s+(\w+)\s+(\S+)\s+(\d+)\s+([\d.]+)ms$' --validate-pattern
+```
+
+## Running The Python Helper
+
+The helper is useful when the log format is unknown and you want the regex generated automatically.
+
+Example:
+
+```bash
+python3 auto_sentinel.py --input big_logs.log --executable ./build/sentinel_stream --json big_report.json --csv big_metrics.csv --chunk 5000 --cleaners 8 --api-key "$OPENAI_API_KEY"
+```
+
+What it does:
+
+1. Reads a few sample lines from the input file
+2. Sends them to the OpenAI API
+3. Requests an ECMAScript-compatible regex for C++ `std::regex`
+4. Validates that regex by calling `./build/sentinel_stream --validate-pattern`
+5. Runs the full processing pipeline if validation succeeds
+
+Helper flags:
+
+| Flag | Required | Description |
+|------|----------|-------------|
+| `--input` | yes | Input log file |
+| `--api-key` | no | OpenAI API key, or use `OPENAI_API_KEY` |
+| `--executable` | no | Path to the compiled binary, default `./build/sentinel_stream` |
+| `--json` | no | Output JSON report path |
+| `--csv` | no | Output CSV report path |
+| `--chunk` | no | Chunk size passed through to the C++ binary |
+| `--cleaners` | no | Cleaner count passed through to the C++ binary |
+
+Notes:
+
+- The helper requires OpenAI API billing/quota; ChatGPT subscription access does not automatically enable API usage.
+- The helper validates patterns using the C++ binary, not Python's regex engine.
 
 ## Outputs
 
-Upon successful execution, the pipeline generates two files in the execution directory:
-- **`report.json`**: A comprehensive JSON report containing total records, average response times, and aggregated counts (status codes, log levels, endpoints).
-- **`metrics.csv`**: A CSV file containing a detailed breakdown of total hits per endpoint.
+After a successful run, Sentinel-Stream writes:
+
+- `report.json`: summary metrics and grouped counts
+- `metrics.csv`: endpoint hit counts
+
+The JSON report includes:
+
+- `total_records`
+- `junk_records`
+- `average_response_ms`
+- `endpoints`
+- `status_codes`
+- `log_levels`
+
+## Generating A Large Test File
+
+You can generate a synthetic dataset with:
+
+```bash
+python3 generate_logs.py
+```
+
+By default, this creates `big_logs.log` with 1,000,000 lines.
+
+## Suggested Test Commands
+
+Run directly with the binary:
+
+```bash
+./build/sentinel_stream --input big_logs.log --json big_report.json --csv big_metrics.csv --chunk 5000 --cleaners 8
+```
+
+Run through the helper:
+
+```bash
+python3 auto_sentinel.py --input big_logs.log --executable ./build/sentinel_stream --json big_report.json --csv big_metrics.csv --chunk 5000 --cleaners 8 --api-key "$OPENAI_API_KEY"
+```
